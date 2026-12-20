@@ -119,7 +119,30 @@ export default function LooshLog() {
     setShowLog(false);
     await loadAll(user.id);
   }
+async function lockPeriod() {
+  const open = periods.find(p => !p.is_locked);
+  if (!open) { setMessage('No open period'); return; }
 
+  const periodSources = sources.filter(s => s.period_id === open.id && s.severity);
+  const totalSeverity = periodSources.reduce((sum, s) => sum + (s.severity || 0), 0);
+  const avgRecovery = periodSources.length
+    ? periodSources.reduce((sum, s) => sum + (s.recovery || 0), 0) / periodSources.length
+    : 0;
+  const overallLoad = totalSeverity * avgRecovery;
+
+  const { error } = await supabase
+    .from('loosh_periods')
+    .update({
+      is_locked: true,
+      end_date: new Date().toISOString().split('T')[0],
+      overall_load: overallLoad
+    })
+    .eq('id', open.id);
+
+  if (error) setMessage('Lock error: ' + error.message);
+  else setMessage('Period locked');
+  await loadAll(user.id);
+}
   async function signOut() {
     await supabase.auth.signOut();
     router.push('/');
