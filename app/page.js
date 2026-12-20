@@ -57,43 +57,33 @@ export default function Home() {
     <div>
       <h1>Black Pill White Pill – Resources</h1>
       <p>Sign in or create an account to use the tools.</p>
-      <input
-        type="email"
-        placeholder="Email"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        style={{ display: 'block', margin: '0.5rem 0', padding: '0.5rem', width: '250px' }}
-      />
-      <div style={{ position: 'relative', display: 'inline-block' }}>
+
+      <div>
+        <input
+          type="email"
+          placeholder="Email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+      </div>
+
+      <div>
         <input
           type={showPassword ? 'text' : 'password'}
           placeholder="Password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          style={{ display: 'block', margin: '0.5rem 0', padding: '0.5rem', width: '250px', paddingRight: '4rem' }}
         />
-        <button
-          type="button"
-          onClick={() => setShowPassword(!showPassword)}
-          style={{
-            position: 'absolute',
-            right: '0.5rem',
-            top: '50%',
-            transform: 'translateY(-50%)',
-            background: 'none',
-            border: 'none',
-            cursor: 'pointer',
-            fontSize: '0.8rem',
-            color: '#666'
-          }}
-        >
+        <button type="button" onClick={() => setShowPassword(!showPassword)}>
           {showPassword ? 'Hide' : 'Show'}
         </button>
       </div>
+
       <div>
-        <button onClick={signIn} style={{ marginRight: '0.5rem' }}>Sign in</button>
+        <button onClick={signIn}>Sign in</button>
         <button onClick={signUp}>Sign up</button>
       </div>
+
       {message && <p>{message}</p>}
     </div>
   );
