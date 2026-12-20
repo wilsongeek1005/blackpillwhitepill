@@ -71,22 +71,31 @@ export default function LooshLog() {
   }
 
   async function seedSample() {
-    const { data: period, error: perErr } = await supabase.from('loosh_periods').insert({
-      user_id: user.id,
-      start_date: new Date().toISOString().split('T')[0]
-    }).select().single();
-    if (perErr) { setMessage('Period error: ' + perErr.message); return; }
-    if (period) {
-      const { error } = await supabase.from('loosh_sources').insert([
-        { user_id: user.id, period_id: period.id, source_type: 'person', name: 'Family member', severity: 4, recovery: 4 },
-        { user_id: user.id, period_id: period.id, source_type: 'information', name: 'Social media', severity: 3, recovery: 3 }
-      ]);
-      if (error) setMessage('Sample insert error: ' + error.message);
-    }
-    setSetupComplete(true);
-    setMessage('Sample data added');
-    await loadAll(user.id);
+  // Create a period
+  const { data: period, error: perErr } = await supabase.from('loosh_periods').insert({
+    user_id: user.id,
+    start_date: new Date().toISOString().split('T')[0]
+  }).select().single();
+  if (perErr) { setMessage('Period error: ' + perErr.message); return; }
+
+  if (period) {
+    // Richer sample entries
+    const { error } = await supabase.from('loosh_sources').insert([
+      { user_id: user.id, period_id: period.id, source_type: 'person', name: 'Family member', severity: 5, recovery: 4 },
+      { user_id: user.id, period_id: period.id, source_type: 'person', name: 'Coworker', severity: 3, recovery: 2 },
+      { user_id: user.id, period_id: period.id, source_type: 'information', name: 'Social media', severity: 4, recovery: 3 },
+      { user_id: user.id, period_id: period.id, source_type: 'information', name: 'News', severity: 3, recovery: 2 },
+      { user_id: user.id, period_id: period.id, source_type: 'place', name: 'Office', severity: 4, recovery: 3 },
+      { user_id: user.id, period_id: period.id, source_type: 'event', name: 'Work meeting', severity: 5, recovery: 4 },
+      { user_id: user.id, period_id: period.id, source_type: 'event', name: 'Family dinner', severity: 4, recovery: 5 }
+    ]);
+    if (error) setMessage('Sample insert error: ' + error.message);
   }
+
+  setSetupComplete(true);
+  setMessage('Sample data added (7 entries)');
+  await loadAll(user.id);
+}
 
   async function clearAll() {
     await supabase.from('loosh_sources').delete().eq('user_id', user.id);
