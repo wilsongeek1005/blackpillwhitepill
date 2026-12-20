@@ -40,7 +40,8 @@ export default function Home() {
         <p>Logged in as {user.email}</p>
         <button onClick={signOut}>Sign out</button>
         <hr />
-        <p>Tools will live here (Loosh Log and 8 Cs).</p>
+        <p><a href="/loosh">Open Loosh Log</a></p>
+        <p>8 Cs questionnaire coming next.</p>
       </div>
     );
   }
