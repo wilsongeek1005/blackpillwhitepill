@@ -47,10 +47,7 @@ export default function LooshLog() {
     if (perErr) setMessage('Periods error: ' + perErr.message);
     setSources(src || []);
     setPeriods(per || []);
-    // Only auto-set setupComplete on initial load
-    if (fromInit) {
-      setSetupComplete(per && per.length > 0);
-    }
+    if (fromInit) setSetupComplete(per && per.length > 0);
   }
 
   async function finishSetup() {
@@ -68,7 +65,7 @@ export default function LooshLog() {
     const { error: perErr } = await supabase.from('loosh_periods').insert({ user_id: user.id, start_date: new Date().toISOString().split('T')[0] });
     if (perErr) setMessage('Period error: ' + perErr.message);
     setShowSetup(false);
-    setSetupComplete(true); // sticky
+    setSetupComplete(true);
     setMessage('Setup complete');
     await loadAll(user.id);
   }
@@ -79,7 +76,6 @@ export default function LooshLog() {
       start_date: new Date().toISOString().split('T')[0]
     }).select().single();
     if (perErr) { setMessage('Period error: ' + perErr.message); return; }
-
     if (period) {
       const { error } = await supabase.from('loosh_sources').insert([
         { user_id: user.id, period_id: period.id, source_type: 'person', name: 'Family member', severity: 4, recovery: 4 },
@@ -87,7 +83,7 @@ export default function LooshLog() {
       ]);
       if (error) setMessage('Sample insert error: ' + error.message);
     }
-    setSetupComplete(true); // sticky
+    setSetupComplete(true);
     setMessage('Sample data added');
     await loadAll(user.id);
   }
@@ -119,10 +115,12 @@ export default function LooshLog() {
     await supabase.auth.signOut();
     router.push('/');
   }
-
-  if (loading) return <div style={{padding:40,background:'#0f0f0f',color:'#e8e8e8',minHeight:'100vh'}}>Loading…</div>;
+    if (loading) return <div style={{padding:40,background:'#0f0f0f',color:'#e8e8e8',minHeight:'100vh'}}>Loading…</div>;
 
   const page = { background:'#0f0f0f', color:'#e8e8e8', minHeight:'100vh', fontFamily:'system-ui' };
+  const openPeriod = periods.find(p => !p.is_locked);
+  const periodEntries = sources.filter(s => openPeriod && s.period_id === openPeriod.id && s.severity);
+
   const devTools = (
     <div style={{position:'fixed',bottom:0,left:0,right:0,background:'#1a1a1a',borderTop:'1px solid #333',padding:'10px 16px',display:'flex',gap:8,flexWrap:'wrap',zIndex:100}}>
       <strong>Dev Tools:</strong>
@@ -173,8 +171,30 @@ export default function LooshLog() {
         ))}
       </nav>
       <main style={{padding:20,maxWidth:800,margin:'0 auto',paddingBottom:100}}>
-        {view==='home' && <div style={{background:'#1a1a1a',border:'1px solid #333',borderRadius:10,padding:20}}><p>Logging is active.</p><button onClick={()=>setShowLog(true)} style={{background:'#c9a227',color:'#000',border:'none',padding:'12px 24px',borderRadius:8,fontWeight:600,width:'100%'}}>Log New Event</button></div>}
-        {view==='log' && <div><button onClick={()=>setShowLog(true)} style={{background:'#c9a227',color:'#000',border:'none',padding:'12px 24px',borderRadius:8,fontWeight:600,width:'100%',marginBottom:16}}>Log New Event</button><p style={{color:'#888'}}>Your entries will appear here.</p></div>}
+        {view==='home' && (
+          <div style={{background:'#1a1a1a',border:'1px solid #333',borderRadius:10,padding:20}}>
+            <p>Logging is active.</p>
+            <button onClick={()=>setShowLog(true)} style={{background:'#c9a227',color:'#000',border:'none',padding:'12px 24px',borderRadius:8,fontWeight:600,width:'100%'}}>Log New Event</button>
+          </div>
+        )}
+        {view==='log' && (
+          <div>
+            <button onClick={()=>setShowLog(true)} style={{background:'#c9a227',color:'#000',border:'none',padding:'12px 24px',borderRadius:8,fontWeight:600,width:'100%',marginBottom:16}}>Log New Event</button>
+            {periodEntries.length === 0 ? (
+              <p style={{color:'#888'}}>No entries yet.</p>
+            ) : (
+              <div style={{background:'#1a1a1a',border:'1px solid #333',borderRadius:10,padding:16}}>
+                <h3 style={{marginTop:0}}>Entries</h3>
+                {periodEntries.map(e => (
+                  <div key={e.id} style={{padding:'12px 0',borderBottom:'1px solid #333'}}>
+                    <div><strong>{e.name}</strong> <span style={{color:'#888'}}>({e.source_type})</span></div>
+                    <div>Severity: {e.severity} · Recovery: {e.recovery}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {view==='reports' && <p>Reports coming soon.</p>}
         {view==='history' && <p>History coming soon.</p>}
       </main>
@@ -193,7 +213,7 @@ export default function LooshLog() {
             </select>
             <label>Source</label>
             <select value={logSourceId} onChange={e=>setLogSourceId(e.target.value)} style={{width:'100%',padding:10,background:'#111',border:'1px solid #333',color:'#e8e8e8'}}>
-              <option value="">Select source…</option>{sources.filter(s=>s.source_type===logSourceType).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+              <option value="">Select source…</option>{sources.filter(s=>s.source_type===logSourceType && !s.severity).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
             <label>Severity</label>
             <select value={logSeverity} onChange={e=>setLogSeverity(e.target.value)} style={{width:'100%',padding:10,background:'#111',border:'1px solid #333',color:'#e8e8e8'}}>
