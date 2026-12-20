@@ -47,7 +47,7 @@ export default function Home() {
 
   return (
     <div>
-      <h1>Veils of Separation – Resources</h1>
+      <h1>Black Pill White Pill – Resources</h1>
       <p>Sign in or create an account to use the tools.</p>
       <input
         type="email"
