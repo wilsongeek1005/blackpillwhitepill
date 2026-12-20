@@ -36,53 +36,58 @@ export default function LooshLog() {
     const { data } = await supabase.auth.getUser();
     if (!data.user) { router.push('/'); return; }
     setUser(data.user);
-    await loadAll(data.user.id);
+    await loadAll(data.user.id, true);
     setLoading(false);
   }
 
-  async function loadAll(userId) {
-    const { data: src } = await supabase.from('loosh_sources').select('*').eq('user_id', userId);
-    const { data: per } = await supabase.from('loosh_periods').select('*').eq('user_id', userId).order('created_at', { ascending: false });
+  async function loadAll(userId, fromInit = false) {
+    const { data: src, error: srcErr } = await supabase.from('loosh_sources').select('*').eq('user_id', userId);
+    const { data: per, error: perErr } = await supabase.from('loosh_periods').select('*').eq('user_id', userId).order('created_at', { ascending: false });
+    if (srcErr) setMessage('Sources error: ' + srcErr.message);
+    if (perErr) setMessage('Periods error: ' + perErr.message);
     setSources(src || []);
     setPeriods(per || []);
-    setSetupComplete((per && per.length > 0));
+    // Only auto-set setupComplete on initial load
+    if (fromInit) {
+      setSetupComplete(per && per.length > 0);
+    }
   }
 
   async function finishSetup() {
     const add = async (txt, type) => {
       const lines = txt.split('\n').map(l => l.trim()).filter(Boolean);
       for (const name of lines) {
-        await supabase.from('loosh_sources').insert({ user_id: user.id, source_type: type, name });
+        const { error } = await supabase.from('loosh_sources').insert({ user_id: user.id, source_type: type, name });
+        if (error) setMessage('Insert error: ' + error.message);
       }
     };
     await add(setupPeople, 'person');
     await add(setupPlaces, 'place');
     await add(setupInfo, 'information');
     await add(setupEvents, 'event');
-    // Always create a period even if everything was left blank
-    await supabase.from('loosh_periods').insert({ user_id: user.id, start_date: new Date().toISOString().split('T')[0] });
+    const { error: perErr } = await supabase.from('loosh_periods').insert({ user_id: user.id, start_date: new Date().toISOString().split('T')[0] });
+    if (perErr) setMessage('Period error: ' + perErr.message);
     setShowSetup(false);
-    setSetupComplete(true);
+    setSetupComplete(true); // sticky
     setMessage('Setup complete');
     await loadAll(user.id);
   }
 
   async function seedSample() {
-    // Works even before Get Started
-    const { data: period } = await supabase.from('loosh_periods').insert({
+    const { data: period, error: perErr } = await supabase.from('loosh_periods').insert({
       user_id: user.id,
       start_date: new Date().toISOString().split('T')[0]
     }).select().single();
+    if (perErr) { setMessage('Period error: ' + perErr.message); return; }
 
     if (period) {
-      await supabase.from('loosh_sources').insert([
+      const { error } = await supabase.from('loosh_sources').insert([
         { user_id: user.id, period_id: period.id, source_type: 'person', name: 'Family member', severity: 4, recovery: 4 },
-        { user_id: user.id, period_id: period.id, source_type: 'information', name: 'Social media', severity: 3, recovery: 3 },
-        { user_id: user.id, source_type: 'person', name: 'Family member' },
-        { user_id: user.id, source_type: 'information', name: 'Social media' }
+        { user_id: user.id, period_id: period.id, source_type: 'information', name: 'Social media', severity: 3, recovery: 3 }
       ]);
+      if (error) setMessage('Sample insert error: ' + error.message);
     }
-    setSetupComplete(true);
+    setSetupComplete(true); // sticky
     setMessage('Sample data added');
     await loadAll(user.id);
   }
@@ -100,12 +105,13 @@ export default function LooshLog() {
     const open = periods.find(p => !p.is_locked);
     if (!open || !logEmotion || !logSourceId) { setMessage('Emotion and source required'); return; }
     const src = sources.find(s => s.id === logSourceId);
-    await supabase.from('loosh_sources').insert({
+    const { error } = await supabase.from('loosh_sources').insert({
       user_id: user.id, period_id: open.id, source_type: logSourceType,
       name: src ? src.name : 'entry', severity: Number(logSeverity), recovery: Number(logRecovery)
     });
+    if (error) setMessage('Save error: ' + error.message);
+    else setMessage('Entry saved');
     setShowLog(false);
-    setMessage('Entry saved');
     await loadAll(user.id);
   }
 
@@ -123,7 +129,7 @@ export default function LooshLog() {
       <button onClick={seedSample} style={{background:'transparent',color:'#e8e8e8',border:'1px solid #333',padding:'6px 12px',borderRadius:6}}>Seed sample</button>
       <button onClick={clearAll} style={{background:'transparent',color:'#c44',border:'1px solid #333',padding:'6px 12px',borderRadius:6}}>Clear all</button>
       <button onClick={signOut} style={{background:'transparent',color:'#e8e8e8',border:'1px solid #333',padding:'6px 12px',borderRadius:6}}>Sign out</button>
-      {message && <span style={{color:'#c9a227'}}>{message}</span>}
+      {message && <span style={{color:'#c9a227',marginLeft:8}}>{message}</span>}
     </div>
   );
 
@@ -167,41 +173,4 @@ export default function LooshLog() {
         ))}
       </nav>
       <main style={{padding:20,maxWidth:800,margin:'0 auto',paddingBottom:100}}>
-        {view==='home' && <div style={{background:'#1a1a1a',border:'1px solid #333',borderRadius:10,padding:20}}><p>Logging is active.</p><button onClick={()=>setShowLog(true)} style={{background:'#c9a227',color:'#000',border:'none',padding:'12px 24px',borderRadius:8,fontWeight:600,width:'100%'}}>Log New Event</button></div>}
-        {view==='log' && <div><button onClick={()=>setShowLog(true)} style={{background:'#c9a227',color:'#000',border:'none',padding:'12px 24px',borderRadius:8,fontWeight:600,width:'100%',marginBottom:16}}>Log New Event</button><p style={{color:'#888'}}>Your entries will appear here.</p></div>}
-        {view==='reports' && <p>Reports coming soon.</p>}
-        {view==='history' && <p>History coming soon.</p>}
-      </main>
-      {devTools}
-      {showLog && (
-        <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.75)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:200}}>
-          <div style={{background:'#1a1a1a',border:'1px solid #333',borderRadius:12,padding:24,width:'90%',maxWidth:480}}>
-            <h3>Log New Event</h3>
-            <label>Emotion</label>
-            <select value={logEmotion} onChange={e=>setLogEmotion(e.target.value)} style={{width:'100%',padding:10,background:'#111',border:'1px solid #333',color:'#e8e8e8'}}>
-              <option value="">Select…</option>{emotionsList.map(e=><option key={e}>{e}</option>)}
-            </select>
-            <label>Source type</label>
-            <select value={logSourceType} onChange={e=>{setLogSourceType(e.target.value);setLogSourceId('');}} style={{width:'100%',padding:10,background:'#111',border:'1px solid #333',color:'#e8e8e8'}}>
-              <option value="">Select type…</option><option value="person">Person</option><option value="place">Place</option><option value="information">Information</option><option value="event">Event</option>
-            </select>
-            <label>Source</label>
-            <select value={logSourceId} onChange={e=>setLogSourceId(e.target.value)} style={{width:'100%',padding:10,background:'#111',border:'1px solid #333',color:'#e8e8e8'}}>
-              <option value="">Select source…</option>{sources.filter(s=>s.source_type===logSourceType).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-            <label>Severity</label>
-            <select value={logSeverity} onChange={e=>setLogSeverity(e.target.value)} style={{width:'100%',padding:10,background:'#111',border:'1px solid #333',color:'#e8e8e8'}}>
-              {[1,2,3,4,5].map(n=><option key={n} value={n}>{n}</option>)}
-            </select>
-            <label>Recovery</label>
-            <select value={logRecovery} onChange={e=>setLogRecovery(e.target.value)} style={{width:'100%',padding:10,background:'#111',border:'1px solid #333',color:'#e8e8e8'}}>
-              <option value="1">under 1 hour</option><option value="2">1–3 hours</option><option value="3">3–8 hours</option><option value="4">1–2 days</option><option value="5">more than 2 days</option>
-            </select>
-            <button onClick={saveEntry} style={{background:'#c9a227',color:'#000',border:'none',padding:'12px',borderRadius:8,width:'100%',marginTop:12}}>Save</button>
-            <button onClick={()=>setShowLog(false)} style={{background:'transparent',color:'#e8e8e8',border:'1px solid #333',padding:'10px',borderRadius:6,width:'100%',marginTop:8}}>Cancel</button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+        {view==='home' && <div style={{background:'#1a1a1a',border:'1px solid #333',borderRadius:10,padding:20}}><p>Logging is active.</p><button 
