@@ -74,3 +74,27 @@ export default function Home() {
         />
         <button
           type="button"
+          onClick={() => setShowPassword(!showPassword)}
+          style={{
+            position: 'absolute',
+            right: '0.5rem',
+            top: '50%',
+            transform: 'translateY(-50%)',
+            background: 'none',
+            border: 'none',
+            cursor: 'pointer',
+            fontSize: '0.8rem',
+            color: '#666'
+          }}
+        >
+          {showPassword ? 'Hide' : 'Show'}
+        </button>
+      </div>
+      <div>
+        <button onClick={signIn} style={{ marginRight: '0.5rem' }}>Sign in</button>
+        <button onClick={signUp}>Sign up</button>
+      </div>
+      {message && <p>{message}</p>}
+    </div>
+  );
+}
