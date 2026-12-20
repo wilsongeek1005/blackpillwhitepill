@@ -8,6 +8,7 @@ export default function Home() {
   const [user, setUser] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState('');
 
   useEffect(() => {
@@ -55,17 +56,38 @@ export default function Home() {
         placeholder="Email"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
-        style={{ display: 'block', margin: '0.5rem 0', padding: '0.5rem' }}
+        style={{ display: 'block', margin: '0.5rem 0', padding: '0.5rem', width: '250px' }}
       />
-      <input
-        type="password"
-        placeholder="Password"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        style={{ display: 'block', margin: '0.5rem 0', padding: '0.5rem' }}
-      />
-      <button onClick={signIn} style={{ marginRight: '0.5rem' }}>Sign in</button>
-      <button onClick={signUp}>Sign up</button>
+      <div style={{ position: 'relative', display: 'inline-block' }}>
+        <input
+          type={showPassword ? 'text' : 'password'}
+          placeholder="Password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          style={{ display: 'block', margin: '0.5rem 0', padding: '0.5rem', width: '250px', paddingRight: '4rem' }}
+        />
+        <button
+          type="button"
+          onClick={() => setShowPassword(!showPassword)}
+          style={{
+            position: 'absolute',
+            right: '0.5rem',
+            top: '50%',
+            transform: 'translateY(-50%)',
+            background: 'none',
+            border: 'none',
+            cursor: 'pointer',
+            fontSize: '0.8rem',
+            color: '#666'
+          }}
+        >
+          {showPassword ? 'Hide' : 'Show'}
+        </button>
+      </div>
+      <div>
+        <button onClick={signIn} style={{ marginRight: '0.5rem' }}>Sign in</button>
+        <button onClick={signUp}>Sign up</button>
+      </div>
       {message && <p>{message}</p>}
     </div>
   );
