@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { createClient } from '../lib/supabase/client';
+import { useRouter } from 'next/navigation';
 
 export default function Home() {
   const supabase = createClient();
+  const router = useRouter();
   const [user, setUser] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -21,7 +23,11 @@ export default function Home() {
 
   async function signUp() {
     const { error } = await supabase.auth.signUp({ email, password });
-    setMessage(error ? error.message : 'Check your email to confirm the account.');
+    if (error) {
+      setMessage(error.message);
+    } else {
+      router.push('/check-email');
+    }
   }
 
   async function signIn() {
@@ -68,27 +74,3 @@ export default function Home() {
         />
         <button
           type="button"
-          onClick={() => setShowPassword(!showPassword)}
-          style={{
-            position: 'absolute',
-            right: '0.5rem',
-            top: '50%',
-            transform: 'translateY(-50%)',
-            background: 'none',
-            border: 'none',
-            cursor: 'pointer',
-            fontSize: '0.8rem',
-            color: '#666'
-          }}
-        >
-          {showPassword ? 'Hide' : 'Show'}
-        </button>
-      </div>
-      <div>
-        <button onClick={signIn} style={{ marginRight: '0.5rem' }}>Sign in</button>
-        <button onClick={signUp}>Sign up</button>
-      </div>
-      {message && <p>{message}</p>}
-    </div>
-  );
-}
