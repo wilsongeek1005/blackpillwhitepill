@@ -45,12 +45,13 @@ export default function LooshLog() {
     const { data: per } = await supabase.from('loosh_periods').select('*').eq('user_id', userId).order('created_at', { ascending: false });
     setSources(src || []);
     setPeriods(per || []);
-    setSetupComplete((src && src.length > 0) || (per && per.length > 0));
+    setSetupComplete((per && per.length > 0));
   }
 
   async function finishSetup() {
     const add = async (txt, type) => {
-      for (const name of txt.split('\n').map(l => l.trim()).filter(Boolean)) {
+      const lines = txt.split('\n').map(l => l.trim()).filter(Boolean);
+      for (const name of lines) {
         await supabase.from('loosh_sources').insert({ user_id: user.id, source_type: type, name });
       }
     };
@@ -58,24 +59,30 @@ export default function LooshLog() {
     await add(setupPlaces, 'place');
     await add(setupInfo, 'information');
     await add(setupEvents, 'event');
+    // Always create a period even if everything was left blank
     await supabase.from('loosh_periods').insert({ user_id: user.id, start_date: new Date().toISOString().split('T')[0] });
     setShowSetup(false);
     setSetupComplete(true);
+    setMessage('Setup complete');
     await loadAll(user.id);
   }
 
   async function seedSample() {
-    let open = periods.find(p => !p.is_locked);
-    if (!open) {
-      const { data } = await supabase.from('loosh_periods').insert({ user_id: user.id, start_date: new Date().toISOString().split('T')[0] }).select().single();
-      open = data;
-    }
-    if (open) {
+    // Works even before Get Started
+    const { data: period } = await supabase.from('loosh_periods').insert({
+      user_id: user.id,
+      start_date: new Date().toISOString().split('T')[0]
+    }).select().single();
+
+    if (period) {
       await supabase.from('loosh_sources').insert([
-        { user_id: user.id, period_id: open.id, source_type: 'person', name: 'Family member', severity: 4, recovery: 4 },
-        { user_id: user.id, period_id: open.id, source_type: 'information', name: 'Social media', severity: 3, recovery: 3 }
+        { user_id: user.id, period_id: period.id, source_type: 'person', name: 'Family member', severity: 4, recovery: 4 },
+        { user_id: user.id, period_id: period.id, source_type: 'information', name: 'Social media', severity: 3, recovery: 3 },
+        { user_id: user.id, source_type: 'person', name: 'Family member' },
+        { user_id: user.id, source_type: 'information', name: 'Social media' }
       ]);
     }
+    setSetupComplete(true);
     setMessage('Sample data added');
     await loadAll(user.id);
   }
@@ -135,6 +142,7 @@ export default function LooshLog() {
           <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.75)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:200}}>
             <div style={{background:'#1a1a1a',border:'1px solid #333',borderRadius:12,padding:24,width:'90%',maxWidth:480,maxHeight:'90vh',overflowY:'auto'}}>
               <h3>Setup</h3>
+              <p style={{color:'#888',fontSize:'0.9rem'}}>All fields are optional. You can add sources later.</p>
               <label>People</label><textarea value={setupPeople} onChange={e=>setSetupPeople(e.target.value)} rows={2} style={{width:'100%',padding:10,background:'#111',border:'1px solid #333',color:'#e8e8e8'}} />
               <label>Places</label><textarea value={setupPlaces} onChange={e=>setSetupPlaces(e.target.value)} rows={2} style={{width:'100%',padding:10,background:'#111',border:'1px solid #333',color:'#e8e8e8'}} />
               <label>Information</label><textarea value={setupInfo} onChange={e=>setSetupInfo(e.target.value)} rows={2} style={{width:'100%',padding:10,background:'#111',border:'1px solid #333',color:'#e8e8e8'}} />
