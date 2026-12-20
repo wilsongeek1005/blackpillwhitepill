@@ -8,12 +8,12 @@ export default function LooshLog() {
   const supabase = createClient();
   const router = useRouter();
   const [user, setUser] = useState(null);
+  const [started, setStarted] = useState(false);
   const [periods, setPeriods] = useState([]);
   const [sources, setSources] = useState([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
 
-  // Form state for new source
   const [sourceType, setSourceType] = useState('Person');
   const [sourceName, setSourceName] = useState('');
   const [severity, setSeverity] = useState(5);
@@ -52,11 +52,9 @@ export default function LooshLog() {
   }
 
   async function createPeriod() {
-    const { data, error } = await supabase
+    const { error } = await supabase
       .from('loosh_periods')
-      .insert({ user_id: user.id, start_date: new Date().toISOString().split('T')[0] })
-      .select()
-      .single();
+      .insert({ user_id: user.id, start_date: new Date().toISOString().split('T')[0] });
     if (error) setMessage(error.message);
     else {
       setMessage('Period started');
@@ -97,7 +95,11 @@ export default function LooshLog() {
 
     const { error } = await supabase
       .from('loosh_periods')
-      .update({ is_locked: true, end_date: new Date().toISOString().split('T')[0], overall_load: overallLoad })
+      .update({
+        is_locked: true,
+        end_date: new Date().toISOString().split('T')[0],
+        overall_load: overallLoad,
+      })
       .eq('id', periodId);
     if (error) setMessage(error.message);
     else {
@@ -106,9 +108,7 @@ export default function LooshLog() {
     }
   }
 
-  // --- Dev / testing tools ---
   async function seedSample() {
-    // Create a period and a few sources
     const { data: period } = await supabase
       .from('loosh_periods')
       .insert({ user_id: user.id, start_date: new Date().toISOString().split('T')[0] })
@@ -132,6 +132,7 @@ export default function LooshLog() {
     await supabase.from('loosh_sources').delete().eq('user_id', user.id);
     await supabase.from('loosh_periods').delete().eq('user_id', user.id);
     setMessage('All Loosh data cleared');
+    setStarted(false);
     loadData(user.id);
   }
 
@@ -144,20 +145,35 @@ export default function LooshLog() {
 
   const openPeriod = periods.find(p => !p.is_locked);
 
+  // Opening screen
+  if (!started) {
+    return (
+      <div style={{ maxWidth: 640, margin: '4rem auto', textAlign: 'center', padding: '0 1rem' }}>
+        <h1>Loosh Log</h1>
+        <p style={{ fontSize: '1.1rem', lineHeight: 1.6 }}>
+          Track the sources that cost you energy. Log people, places, information, and events.
+          See your Overall Load and learn what actually restores you.
+        </p>
+        <p>Logged in as {user.email}</p>
+        <button
+          onClick={() => setStarted(true)}
+          style={{ marginTop: '1.5rem', padding: '0.75rem 1.5rem', fontSize: '1rem' }}
+        >
+          Get Started
+        </button>
+        <div style={{ marginTop: '3rem' }}>
+          <button onClick={signOut}>Sign out</button>
+        </div>
+      </div>
+    );
+  }
+
+  // Main interface
   return (
-    <div style={{ maxWidth: 800, margin: '0 auto' }}>
+    <div style={{ maxWidth: 800, margin: '0 auto', padding: '1rem 1rem 8rem' }}>
       <h1>Loosh Log</h1>
       <p>Logged in as {user.email}</p>
-      <button onClick={signOut}>Sign out</button>
 
-      <hr />
-      <h2>Dev Tools</h2>
-      <button onClick={seedSample}>Seed sample data</button>{' '}
-      <button onClick={clearMyData}>Clear all my data</button>{' '}
-      {openPeriod && <button onClick={() => lockPeriod(openPeriod.id)}>Force-lock current period</button>}
-      {message && <p><em>{message}</em></p>}
-
-      <hr />
       <h2>Current Period</h2>
       {!openPeriod ? (
         <button onClick={createPeriod}>Start new period</button>
@@ -169,35 +185,100 @@ export default function LooshLog() {
       )}
 
       <h3>Add source</h3>
-      <select value={sourceType} onChange={e => setSourceType(e.target.value)}>
-        <option>Person</option>
-        <option>Place</option>
-        <option>Information</option>
-        <option>Event</option>
-      </select>
-      <input placeholder="Name" value={sourceName} onChange={e => setSourceName(e.target.value)} />
-      <label>Severity <input type="number" min="1" max="10" value={severity} onChange={e => setSeverity(e.target.value)} /></label>
-      <label>Recovery <input type="number" min="1" max="10" value={recovery} onChange={e => setRecovery(e.target.value)} /></label>
-      <label><input type="checkbox" checked={isMasking} onChange={e => setIsMasking(e.target.checked)} /> Masking</label>
-      <button onClick={addSource}>Add source</button>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+        <select value={sourceType} onChange={e => setSourceType(e.target.value)}>
+          <option>Person</option>
+          <option>Place</option>
+          <option>Information</option>
+          <option>Event</option>
+        </select>
+        <input
+          placeholder="Name"
+          value={sourceName}
+          onChange={e => setSourceName(e.target.value)}
+        />
+        <label>
+          Severity{' '}
+          <input
+            type="number"
+            min="1"
+            max="10"
+            value={severity}
+            onChange={e => setSeverity(e.target.value)}
+            style={{ width: '3rem' }}
+          />
+        </label>
+        <label>
+          Recovery{' '}
+          <input
+            type="number"
+            min="1"
+            max="10"
+            value={recovery}
+            onChange={e => setRecovery(e.target.value)}
+            style={{ width: '3rem' }}
+          />
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={isMasking}
+            onChange={e => setIsMasking(e.target.checked)}
+          />{' '}
+          Masking
+        </label>
+        <button onClick={addSource}>Add source</button>
+      </div>
 
       <h3>Sources in open period</h3>
       <ul>
-        {sources.filter(s => openPeriod && s.period_id === openPeriod.id).map(s => (
-          <li key={s.id}>
-            {s.source_type}: {s.name} — sev {s.severity}, rec {s.recovery} {s.is_masking ? '(masking)' : ''}
-          </li>
-        ))}
+        {sources
+          .filter(s => openPeriod && s.period_id === openPeriod.id)
+          .map(s => (
+            <li key={s.id}>
+              {s.source_type}: {s.name} — sev {s.severity}, rec {s.recovery}{' '}
+              {s.is_masking ? '(masking)' : ''}
+            </li>
+          ))}
       </ul>
 
       <h2>Past periods</h2>
       <ul>
-        {periods.filter(p => p.is_locked).map(p => (
-          <li key={p.id}>
-            {p.start_date} → {p.end_date} — Overall Load: {p.overall_load?.toFixed(1) ?? '—'}
-          </li>
-        ))}
+        {periods
+          .filter(p => p.is_locked)
+          .map(p => (
+            <li key={p.id}>
+              {p.start_date} → {p.end_date} — Overall Load:{' '}
+              {p.overall_load?.toFixed(1) ?? '—'}
+            </li>
+          ))}
       </ul>
+
+      {/* Dev Tools at the bottom */}
+      <div
+        style={{
+          position: 'fixed',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          background: '#f5f5f5',
+          borderTop: '1px solid #ddd',
+          padding: '0.75rem 1rem',
+          display: 'flex',
+          gap: '0.5rem',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+        }}
+      >
+        <strong>Dev Tools:</strong>
+        <button onClick={seedSample}>Seed sample data</button>
+        <button onClick={clearMyData}>Clear all my data</button>
+        {openPeriod && (
+          <button onClick={() => lockPeriod(openPeriod.id)}>Force-lock current period</button>
+        )}
+        <button onClick={signOut}>Sign out</button>
+        {message && <span style={{ marginLeft: '1rem' }}><em>{message}</em></span>}
+      </div>
     </div>
   );
 }
