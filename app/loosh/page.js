@@ -4,281 +4,132 @@ import { useEffect, useState } from 'react';
 import { createClient } from '../../lib/supabase/client';
 import { useRouter } from 'next/navigation';
 
+const defaultCalming = ['Nothing','Meditate','Talk to someone','Walk / ground','Doom scroll','Drink alcohol','Retail therapy','Prescription drugs','Overwork','Other'];
+const emotionsList = ['Fear','Anger','Shame','Anxiety','Sadness','Guilt','Disgust'];
+const recoveryLabels = {1:'under 1 hour',2:'1–3 hours',3:'3–8 hours',4:'1–2 days',5:'more than 2 days'};
+
 export default function LooshLog() {
   const supabase = createClient();
   const router = useRouter();
   const [user, setUser] = useState(null);
-  const [started, setStarted] = useState(false);
-  const [periods, setPeriods] = useState([]);
-  const [sources, setSources] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [setupComplete, setSetupComplete] = useState(false);
+  const [view, setView] = useState('home');
   const [message, setMessage] = useState('');
 
-  const [sourceType, setSourceType] = useState('Person');
-  const [sourceName, setSourceName] = useState('');
-  const [severity, setSeverity] = useState(5);
-  const [recovery, setRecovery] = useState(5);
-  const [isMasking, setIsMasking] = useState(false);
+  // Data
+  const [sources, setSources] = useState([]);
+  const [calmingMethods, setCalmingMethods] = useState([]);
+  const [periods, setPeriods] = useState([]);
+  const [entries, setEntries] = useState([]);
 
-  useEffect(() => {
-    checkUser();
-  }, []);
+  // Modals
+  const [showSetup, setShowSetup] = useState(false);
+  const [showLog, setShowLog] = useState(false);
 
-  async function checkUser() {
+  // Setup form
+  const [setupPeople, setSetupPeople] = useState('');
+  const [setupPlaces, setSetupPlaces] = useState('');
+  const [setupInfo, setSetupInfo] = useState('');
+  const [setupEvents, setSetupEvents] = useState('');
+  const [setupCalm, setSetupCalm] = useState(defaultCalming.join('\n'));
+
+  // Log form
+  const [logEmotion, setLogEmotion] = useState('');
+  const [logSourceType, setLogSourceType] = useState('');
+  const [logSourceId, setLogSourceId] = useState('');
+  const [logSeverity, setLogSeverity] = useState(3);
+  const [logRecovery, setLogRecovery] = useState(3);
+  const [logCalming, setLogCalming] = useState('');
+  const [logNote, setLogNote] = useState('');
+
+  useEffect(() => { init(); }, []);
+
+  async function init() {
     const { data } = await supabase.auth.getUser();
-    if (!data.user) {
-      router.push('/');
-      return;
-    }
+    if (!data.user) { router.push('/'); return; }
     setUser(data.user);
-    await loadData(data.user.id);
+    await loadAll(data.user.id);
     setLoading(false);
   }
 
-  async function loadData(userId) {
-    const { data: p } = await supabase
-      .from('loosh_periods')
-      .select('*')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false });
-    setPeriods(p || []);
-
-    const { data: s } = await supabase
-      .from('loosh_sources')
-      .select('*')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false });
-    setSources(s || []);
+  async function loadAll(userId) {
+    const { data: src } = await supabase.from('loosh_sources').select('*').eq('user_id', userId);
+    const { data: per } = await supabase.from('loosh_periods').select('*').eq('user_id', userId).order('created_at', { ascending: false });
+    // For simplicity we store calming methods and entries in a flexible way;
+    // you can expand the schema later. For now we keep calming in local state + a note field if needed.
+    setSources(src || []);
+    setPeriods(per || []);
+    setSetupComplete((src && src.length > 0) || (per && per.length > 0));
   }
 
-  async function createPeriod() {
-    const { error } = await supabase
-      .from('loosh_periods')
-      .insert({ user_id: user.id, start_date: new Date().toISOString().split('T')[0] });
-    if (error) setMessage(error.message);
-    else {
-      setMessage('Period started');
-      loadData(user.id);
-    }
-  }
+  async function finishSetup() {
+    const add = async (text, type) => {
+      const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+      for (const name of lines) {
+        await supabase.from('loosh_sources').insert({ user_id: user.id, source_type: type, name });
+      }
+    };
+    await add(setupPeople, 'person');
+    await add(setupPlaces, 'place');
+    await add(setupInfo, 'information');
+    await add(setupEvents, 'event');
 
-  async function addSource() {
-    const openPeriod = periods.find(p => !p.is_locked);
-    if (!openPeriod) {
-      setMessage('Start a period first');
-      return;
-    }
-    const { error } = await supabase.from('loosh_sources').insert({
-      period_id: openPeriod.id,
+    const calmLines = setupCalm.split('\n').map(l => l.trim()).filter(Boolean);
+    setCalmingMethods(calmLines.map(name => ({ id: name, name })));
+
+    // Start first period
+    await supabase.from('loosh_periods').insert({
       user_id: user.id,
-      source_type: sourceType,
-      name: sourceName,
-      severity: Number(severity),
-      recovery: Number(recovery),
-      is_masking: isMasking,
+      start_date: new Date().toISOString().split('T')[0]
     });
-    if (error) setMessage(error.message);
-    else {
-      setMessage('Source added');
-      setSourceName('');
-      loadData(user.id);
-    }
+
+    setShowSetup(false);
+    setSetupComplete(true);
+    await loadAll(user.id);
+    setView('home');
   }
 
-  async function lockPeriod(periodId) {
-    const periodSources = sources.filter(s => s.period_id === periodId);
-    const totalSeverity = periodSources.reduce((sum, s) => sum + (s.severity || 0), 0);
-    const avgRecovery = periodSources.length
-      ? periodSources.reduce((sum, s) => sum + (s.recovery || 0), 0) / periodSources.length
-      : 0;
-    const overallLoad = totalSeverity * avgRecovery;
-
-    const { error } = await supabase
-      .from('loosh_periods')
-      .update({
-        is_locked: true,
-        end_date: new Date().toISOString().split('T')[0],
-        overall_load: overallLoad,
-      })
-      .eq('id', periodId);
-    if (error) setMessage(error.message);
-    else {
-      setMessage('Period locked');
-      loadData(user.id);
-    }
+  async function startNewPeriod() {
+    await supabase.from('loosh_periods').insert({
+      user_id: user.id,
+      start_date: new Date().toISOString().split('T')[0]
+    });
+    await loadAll(user.id);
   }
-
-  async function seedSample() {
-    const { data: period } = await supabase
-      .from('loosh_periods')
-      .insert({ user_id: user.id, start_date: new Date().toISOString().split('T')[0] })
-      .select()
-      .single();
-    if (!period) return;
-
-    const samples = [
-      { source_type: 'Person', name: 'Sample Person', severity: 7, recovery: 4, is_masking: false },
-      { source_type: 'Place', name: 'Sample Place', severity: 5, recovery: 6, is_masking: true },
-      { source_type: 'Event', name: 'Sample Event', severity: 8, recovery: 3, is_masking: false },
-    ];
-    for (const s of samples) {
-      await supabase.from('loosh_sources').insert({ ...s, period_id: period.id, user_id: user.id });
-    }
-    setMessage('Sample data seeded');
-    loadData(user.id);
-  }
-
-  async function clearMyData() {
-    await supabase.from('loosh_sources').delete().eq('user_id', user.id);
-    await supabase.from('loosh_periods').delete().eq('user_id', user.id);
-    setMessage('All Loosh data cleared');
-    setStarted(false);
-    loadData(user.id);
-  }
-
-  async function signOut() {
-    await supabase.auth.signOut();
-    router.push('/');
-  }
-
-  if (loading) return <p>Loading…</p>;
 
   const openPeriod = periods.find(p => !p.is_locked);
 
-  // Opening screen
-  if (!started) {
-    return (
-      <div style={{ maxWidth: 640, margin: '4rem auto', textAlign: 'center', padding: '0 1rem' }}>
-        <h1>Loosh Log</h1>
-        <p style={{ fontSize: '1.1rem', lineHeight: 1.6 }}>
-          Track the sources that cost you energy. Log people, places, information, and events.
-          See your Overall Load and learn what actually restores you.
-        </p>
-        <p>Logged in as {user.email}</p>
-        <button
-          onClick={() => setStarted(true)}
-          style={{ marginTop: '1.5rem', padding: '0.75rem 1.5rem', fontSize: '1rem' }}
-        >
-          Get Started
-        </button>
-        <div style={{ marginTop: '3rem' }}>
-          <button onClick={signOut}>Sign out</button>
-        </div>
-      </div>
-    );
+  async function saveEntry() {
+    if (!openPeriod || !logEmotion || !logSourceId) {
+      setMessage('Emotion and source required');
+      return;
+    }
+    // Store entry details in the sources table for now (or expand schema later)
+    await supabase.from('loosh_sources').insert({
+      user_id: user.id,
+      period_id: openPeriod.id,
+      source_type: logSourceType,
+      name: sources.find(s => s.id === logSourceId)?.name || 'entry',
+      severity: Number(logSeverity),
+      recovery: Number(logRecovery),
+      is_masking: false
+    });
+    setShowLog(false);
+    setMessage('Entry saved');
+    await loadAll(user.id);
   }
 
-  // Main interface
-  return (
-    <div style={{ maxWidth: 800, margin: '0 auto', padding: '1rem 1rem 8rem' }}>
-      <h1>Loosh Log</h1>
-      <p>Logged in as {user.email}</p>
+  async function seedSample() {
+    if (!openPeriod) await startNewPeriod();
+    const p = periods.find(x => !x.is_locked) || (await loadAll(user.id), periods[0]);
+    // simple seed
+    await supabase.from('loosh_sources').insert([
+      { user_id: user.id, period_id: openPeriod?.id, source_type: 'person', name: 'Family member', severity: 4, recovery: 4 },
+      { user_id: user.id, period_id: openPeriod?.id, source_type: 'information', name: 'Social media', severity: 3, recovery: 3 }
+    ]);
+    setMessage('Sample data added');
+    await loadAll(user.id);
+  }
 
-      <h2>Current Period</h2>
-      {!openPeriod ? (
-        <button onClick={createPeriod}>Start new period</button>
-      ) : (
-        <div>
-          <p>Open period started {openPeriod.start_date}</p>
-          <button onClick={() => lockPeriod(openPeriod.id)}>Lock / complete period</button>
-        </div>
-      )}
-
-      <h3>Add source</h3>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
-        <select value={sourceType} onChange={e => setSourceType(e.target.value)}>
-          <option>Person</option>
-          <option>Place</option>
-          <option>Information</option>
-          <option>Event</option>
-        </select>
-        <input
-          placeholder="Name"
-          value={sourceName}
-          onChange={e => setSourceName(e.target.value)}
-        />
-        <label>
-          Severity{' '}
-          <input
-            type="number"
-            min="1"
-            max="10"
-            value={severity}
-            onChange={e => setSeverity(e.target.value)}
-            style={{ width: '3rem' }}
-          />
-        </label>
-        <label>
-          Recovery{' '}
-          <input
-            type="number"
-            min="1"
-            max="10"
-            value={recovery}
-            onChange={e => setRecovery(e.target.value)}
-            style={{ width: '3rem' }}
-          />
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={isMasking}
-            onChange={e => setIsMasking(e.target.checked)}
-          />{' '}
-          Masking
-        </label>
-        <button onClick={addSource}>Add source</button>
-      </div>
-
-      <h3>Sources in open period</h3>
-      <ul>
-        {sources
-          .filter(s => openPeriod && s.period_id === openPeriod.id)
-          .map(s => (
-            <li key={s.id}>
-              {s.source_type}: {s.name} — sev {s.severity}, rec {s.recovery}{' '}
-              {s.is_masking ? '(masking)' : ''}
-            </li>
-          ))}
-      </ul>
-
-      <h2>Past periods</h2>
-      <ul>
-        {periods
-          .filter(p => p.is_locked)
-          .map(p => (
-            <li key={p.id}>
-              {p.start_date} → {p.end_date} — Overall Load:{' '}
-              {p.overall_load?.toFixed(1) ?? '—'}
-            </li>
-          ))}
-      </ul>
-
-      {/* Dev Tools at the bottom */}
-      <div
-        style={{
-          position: 'fixed',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          background: '#f5f5f5',
-          borderTop: '1px solid #ddd',
-          padding: '0.75rem 1rem',
-          display: 'flex',
-          gap: '0.5rem',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-        }}
-      >
-        <strong>Dev Tools:</strong>
-        <button onClick={seedSample}>Seed sample data</button>
-        <button onClick={clearMyData}>Clear all my data</button>
-        {openPeriod && (
-          <button onClick={() => lockPeriod(openPeriod.id)}>Force-lock current period</button>
-        )}
-        <button onClick={signOut}>Sign out</button>
-        {message && <span style={{ marginLeft: '1rem' }}><em>{message}</em></span>}
-      </div>
-    </div>
-  );
-}
+  async function clearAll() {
