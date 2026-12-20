@@ -173,4 +173,41 @@ export default function LooshLog() {
         ))}
       </nav>
       <main style={{padding:20,maxWidth:800,margin:'0 auto',paddingBottom:100}}>
-        {view==='home' && <div style={{background:'#1a1a1a',border:'1px solid #333',borderRadius:10,padding:20}}><p>Logging is active.</p><button 
+        {view==='home' && <div style={{background:'#1a1a1a',border:'1px solid #333',borderRadius:10,padding:20}}><p>Logging is active.</p><button onClick={()=>setShowLog(true)} style={{background:'#c9a227',color:'#000',border:'none',padding:'12px 24px',borderRadius:8,fontWeight:600,width:'100%'}}>Log New Event</button></div>}
+        {view==='log' && <div><button onClick={()=>setShowLog(true)} style={{background:'#c9a227',color:'#000',border:'none',padding:'12px 24px',borderRadius:8,fontWeight:600,width:'100%',marginBottom:16}}>Log New Event</button><p style={{color:'#888'}}>Your entries will appear here.</p></div>}
+        {view==='reports' && <p>Reports coming soon.</p>}
+        {view==='history' && <p>History coming soon.</p>}
+      </main>
+      {devTools}
+      {showLog && (
+        <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.75)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:200}}>
+          <div style={{background:'#1a1a1a',border:'1px solid #333',borderRadius:12,padding:24,width:'90%',maxWidth:480}}>
+            <h3>Log New Event</h3>
+            <label>Emotion</label>
+            <select value={logEmotion} onChange={e=>setLogEmotion(e.target.value)} style={{width:'100%',padding:10,background:'#111',border:'1px solid #333',color:'#e8e8e8'}}>
+              <option value="">Select…</option>{emotionsList.map(e=><option key={e}>{e}</option>)}
+            </select>
+            <label>Source type</label>
+            <select value={logSourceType} onChange={e=>{setLogSourceType(e.target.value);setLogSourceId('');}} style={{width:'100%',padding:10,background:'#111',border:'1px solid #333',color:'#e8e8e8'}}>
+              <option value="">Select type…</option><option value="person">Person</option><option value="place">Place</option><option value="information">Information</option><option value="event">Event</option>
+            </select>
+            <label>Source</label>
+            <select value={logSourceId} onChange={e=>setLogSourceId(e.target.value)} style={{width:'100%',padding:10,background:'#111',border:'1px solid #333',color:'#e8e8e8'}}>
+              <option value="">Select source…</option>{sources.filter(s=>s.source_type===logSourceType).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            <label>Severity</label>
+            <select value={logSeverity} onChange={e=>setLogSeverity(e.target.value)} style={{width:'100%',padding:10,background:'#111',border:'1px solid #333',color:'#e8e8e8'}}>
+              {[1,2,3,4,5].map(n=><option key={n} value={n}>{n}</option>)}
+            </select>
+            <label>Recovery</label>
+            <select value={logRecovery} onChange={e=>setLogRecovery(e.target.value)} style={{width:'100%',padding:10,background:'#111',border:'1px solid #333',color:'#e8e8e8'}}>
+              <option value="1">under 1 hour</option><option value="2">1–3 hours</option><option value="3">3–8 hours</option><option value="4">1–2 days</option><option value="5">more than 2 days</option>
+            </select>
+            <button onClick={saveEntry} style={{background:'#c9a227',color:'#000',border:'none',padding:'12px',borderRadius:8,width:'100%',marginTop:12}}>Save</button>
+            <button onClick={()=>setShowLog(false)} style={{background:'transparent',color:'#e8e8e8',border:'1px solid #333',padding:'10px',borderRadius:6,width:'100%',marginTop:8}}>Cancel</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
